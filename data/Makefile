@@ -63,9 +63,15 @@ endif
 ifeq ($(GENOME_BUILD), grch38)
   MSKCC_ISOFORM_OVERRIDES_FILE_NAME=isoform_overrides_at_mskcc_grch38.txt
   GENOME_NEXUS_ISOFORM_OVERRIDES_FILE_NAME=isoform_overrides_genome_nexus_grch38.txt
+  # MANE is defined on GRCh38 transcripts only. A gene with no mskcc isoform override
+  # takes its MANE transcript for the mskcc canonical column.
+  MANE_SUMMARY_FILE_NAME=MANE.GRCh38.v1.2.summary.txt
+  MANE_SUMMARY_ARG=--mane-summary common_input/$(MANE_SUMMARY_FILE_NAME)
 else
   MSKCC_ISOFORM_OVERRIDES_FILE_NAME=isoform_overrides_at_mskcc_grch37.txt
   GENOME_NEXUS_ISOFORM_OVERRIDES_FILE_NAME=isoform_overrides_genome_nexus_grch37.txt
+  MANE_SUMMARY_FILE_NAME=
+  MANE_SUMMARY_ARG=
 endif
 
 # Generic rule to unzip prerequisite files
@@ -176,19 +182,18 @@ $(TMP_DIR)/ensembl_transcript_info.txt: $(TMP_DIR)/$(SPECIES).gff3.gz
 	python ../scripts/transform_gff_to_tsv_for_exon_info_from_ensembl.py $^ $@
 
 # Add HGNC symbols, exons, UTRs, PFAM domains and Uniprot id to Ensembl Transcript
-$(TMP_DIR)/ensembl_biomart_transcripts.json.gz: $(TMP_DIR)/ensembl_biomart_transcripts.txt $(TMP_DIR)/ensembl_transcript_info.txt $(VERSION)/input/ensembl_biomart_pfam.txt $(VERSION)/input/ensembl_biomart_refseq.txt $(VERSION)/input/ensembl_biomart_ccds.txt uniprot/export/$(GENOME_BUILD)_enst_to_uniprot_mapping_id.txt common_input/isoform_overrides_uniprot.txt common_input/$(MSKCC_ISOFORM_OVERRIDES_FILE_NAME) common_input/hgnc_complete_set_oct_07_2025.txt
-	python ../scripts/add_domains_hugo_ccds_refseq_exon_info_uniprot_to_ensembl_transcript.py $^ $@
+$(TMP_DIR)/ensembl_biomart_transcripts.json.gz: $(TMP_DIR)/ensembl_biomart_transcripts.txt $(TMP_DIR)/ensembl_transcript_info.txt $(VERSION)/input/ensembl_biomart_pfam.txt $(VERSION)/input/ensembl_biomart_refseq.txt $(VERSION)/input/ensembl_biomart_ccds.txt uniprot/export/$(GENOME_BUILD)_enst_to_uniprot_mapping_id.txt common_input/isoform_overrides_uniprot.txt common_input/$(MSKCC_ISOFORM_OVERRIDES_FILE_NAME) common_input/hgnc_complete_set_oct_07_2025.txt common_input/pfam_domain_overrides.txt
+	python ../scripts/add_domains_hugo_ccds_refseq_exon_info_uniprot_to_ensembl_transcript.py $(filter-out common_input/pfam_domain_overrides.txt,$^) $@ --pfam-domain-overrides common_input/pfam_domain_overrides.txt
 
 # for mouse a specific recipe without overrides
 $(TMP_DIR)/ensembl_biomart_transcripts_mouse.json.gz: $(TMP_DIR)/ensembl_biomart_transcripts.txt $(TMP_DIR)/ensembl_transcript_info.txt $(VERSION)/input/ensembl_biomart_pfam.txt $(VERSION)/input/ensembl_biomart_refseq.txt $(VERSION)/input/ensembl_biomart_ccds.txt
 	python ../scripts/build_transcript_json_mouse.py $^ $@
 
-# give default/canonical geneid/transcript based on given hugo symbol takes
-# about 50m to run (TODO: this can be easily optimized)
+# give default/canonical geneid/transcript based on given hugo symbol
 # isoform_overrides_genome_nexus.txt is made for genome nexus, others files are generated for vcf2maf
 # Please note: we should keep hgnc_complete_set_oct_07_2025.txt in sync with https://github.com/cBioPortal/datahub-study-curation-tools/blob/master/gene-table-update/build-input-for-importer/hgnc_complete_set.txt
-$(TMP_DIR)/ensembl_biomart_canonical_transcripts_per_hgnc.txt: $(TMP_DIR)/ensembl_canonical_data.txt common_input/hgnc_complete_set_oct_07_2025.txt common_input/isoform_overrides_uniprot.txt common_input/$(MSKCC_ISOFORM_OVERRIDES_FILE_NAME) common_input/$(GENOME_NEXUS_ISOFORM_OVERRIDES_FILE_NAME) common_input/ignored_genes.txt
-	python ../scripts/make_one_canonical_transcript_per_gene.py $^ $@
+$(TMP_DIR)/ensembl_biomart_canonical_transcripts_per_hgnc.txt: $(TMP_DIR)/ensembl_canonical_data.txt common_input/hgnc_complete_set_oct_07_2025.txt common_input/isoform_overrides_uniprot.txt common_input/$(MSKCC_ISOFORM_OVERRIDES_FILE_NAME) common_input/$(GENOME_NEXUS_ISOFORM_OVERRIDES_FILE_NAME) common_input/ignored_genes.txt common_input/transcript_alias_symbols.txt $(addprefix common_input/,$(MANE_SUMMARY_FILE_NAME))
+	python ../scripts/make_one_canonical_transcript_per_gene.py $(filter-out common_input/transcript_alias_symbols.txt common_input/$(MANE_SUMMARY_FILE_NAME),$^) $@ --transcript-alias-symbols common_input/transcript_alias_symbols.txt $(MANE_SUMMARY_ARG)
 
 # mouse version. A different script is called that set the canonicals based on Ensembl lookup.
 $(TMP_DIR)/ensembl_biomart_canonical_transcripts_per_mgi.txt: $(TMP_DIR)/ensembl_canonical_data.txt common_input/mouse/MRK_ENSEMBL.rpt common_input/mouse/MGI_Gene_Model_Coord.rpt

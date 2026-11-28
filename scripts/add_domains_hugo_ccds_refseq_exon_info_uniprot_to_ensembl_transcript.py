@@ -3,6 +3,7 @@
 info. Output resulting JSON"""
 
 import pandas as pd
+import sys
 import numpy as np
 import argparse
 
@@ -107,6 +108,60 @@ def add_nested_pfam_domains(transcripts, pfam_domains):
     return transcripts
 
 
+def apply_pfam_domain_overrides(pfam_domains, overrides_path):
+    """Backfill Pfam domains for transcripts where this build reports none.
+
+    Pfam coverage is not stable across releases -- a family can stop matching a protein, and
+    GRCh37 (frozen at Ensembl 75) therefore carries domains that current GRCh38 does not.
+    Where the domain is independently evidenced and the protein sequence is unchanged, the
+    residue coordinates still apply, so they can be reinstated from a curated file.
+
+    Deliberately a backfill, not a replacement: a transcript that already has any Pfam domain
+    in this build is left untouched, so the override cannot mask or contradict live Ensembl
+    data and quietly becomes a no-op if Ensembl restores the annotation.
+    """
+    if not overrides_path:
+        return pfam_domains
+
+    overrides = pd.read_csv(overrides_path, sep="\t", dtype=str, comment="#")
+    if overrides.empty:
+        return pfam_domains
+
+    has_domain = pfam_domains["pfam_domain_id"].notna() & (pfam_domains["pfam_domain_id"] != "")
+    transcripts_with_domain = set(pfam_domains.loc[has_domain, "transcript_stable_id"])
+    versioned_by_bare = dict(zip(pfam_domains["transcript_stable_id"], pfam_domains["versioned_transcript_id"]))
+
+    new_rows, applied, skipped = [], [], []
+    for transcript, group in overrides.groupby("transcript_stable_id", sort=False):
+        if transcript not in versioned_by_bare:
+            skipped.append((transcript, "not present in this build"))
+            continue
+        if transcript in transcripts_with_domain:
+            skipped.append((transcript, "already has Pfam domains in this build"))
+            continue
+        template = pfam_domains[pfam_domains["transcript_stable_id"] == transcript].iloc[0]
+        for _, row in group.iterrows():
+            new = template.copy()
+            new["pfam_domain_id"] = row["pfam_domain_id"]
+            new["pfam_domain_start"] = row["pfam_domain_start"]
+            new["pfam_domain_end"] = row["pfam_domain_end"]
+            new_rows.append(new)
+            applied.append(f"{transcript} {row['pfam_domain_id']} {row['pfam_domain_start']}-{row['pfam_domain_end']}")
+
+    for transcript, reason in skipped:
+        print(f"[INFO] pfam domain override skipped for {transcript}: {reason}", file=sys.stderr)
+    if not new_rows:
+        return pfam_domains
+
+    # drop the placeholder empty-domain row, so the nested list has no null entry beside the real ones
+    backfilled = {r["transcript_stable_id"] for r in new_rows}
+    keep = ~(pfam_domains["transcript_stable_id"].isin(backfilled) & ~has_domain)
+    result = pd.concat([pfam_domains[keep], pd.DataFrame(new_rows)], ignore_index=True)
+    for line in applied:
+        print(f"[INFO] pfam domain override applied: {line}", file=sys.stderr)
+    return result
+
+
 def add_refseq(transcripts, refseq, isoform_overrides_uniprot, isoform_overrides_mskcc):
     """Add one refseq id for each transcript. There can be multiple. Pick
     highest number transcript id in that case."""
@@ -199,13 +254,15 @@ def main(ensembl_biomart_transcripts,
          isoform_overrides_uniprot,
          isoform_overrides_mskcc,
          hgnc_symbol_set,
-         ensembl_biomart_transcripts_json
+         ensembl_biomart_transcripts_json,
+         pfam_domain_overrides=None
          ):
 
     # Read & normalize
     transcripts = normalize_cols(pd.read_csv(ensembl_biomart_transcripts, sep="\t", dtype=str))
     transcript_info = normalize_cols(pd.read_csv(ensembl_transcript_info, sep="\t", dtype=str))
     pfam_domains = normalize_cols(pd.read_csv(ensembl_biomart_pfam, sep="\t", dtype=str))
+    pfam_domains = apply_pfam_domain_overrides(pfam_domains, pfam_domain_overrides)
 
     # Make sure we have full version and bare id in transcripts
     # Expect transcripts to already include transcript_id_version (ENST.X) and transcript_stable_id (bare)
@@ -278,6 +335,9 @@ if __name__ == '__main__':
     parser.add_argument("hgnc_symbol_set", help="common_input/hgnc_complete_set_oct_07_2025.txt")
     parser.add_argument("ensembl_biomart_transcripts_json",
                         help="tmp/ensembl_biomart_transcripts.json.gz")
+    parser.add_argument("--pfam-domain-overrides", default=None,
+                        help="common_input/pfam_domain_overrides.txt. Backfills Pfam domains for "
+                             "transcripts that have none in this build (see the file's header).")
 
     args = parser.parse_args()
     main(args.ensembl_biomart_transcripts,
@@ -289,5 +349,6 @@ if __name__ == '__main__':
          args.vcf2maf_isoform_overrides_uniprot,
          args.vcf2maf_isoform_overrides_mskcc,
          args.hgnc_symbol_set,
-         args.ensembl_biomart_transcripts_json
+         args.ensembl_biomart_transcripts_json,
+         args.pfam_domain_overrides
          )

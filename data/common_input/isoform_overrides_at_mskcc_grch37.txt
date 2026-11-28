@@ -502,7 +502,7 @@ GAB1	NM_207123.2	ENST00000262995.4	4066	This is not a clinical germline transcri
 PRKAR1A	NM_212471.2	ENST00000358598.2	9388	
 FGFR4	NM_213647.1	ENST00000292408.4	3691	
 TGFBR2	NM_003242.5	ENST00000295754.5	11773	
-CDKN2A	NM_058195.3	ENST00000579755.1	1787	ENST00000579755.1 (p14) + ENST00000304494.5 (p16).  ENST00000579755 is MANE plus clinical p14, ENST00000304494 is (p16 MANE. Germline transcript is MANE plus clinical. This transcript matches in a lot of ways, however the germline transcript is shorter.
+CDKN2A	NM_058195.3	ENST00000579755.1	1787	p14ARF is the default CDKN2A reading frame; row order decides the default, so keep this row first. ENST00000304494 (p16INK4A, MANE Select) is carried as an additional canonical transcript. ENST00000579755.1 (p14) + ENST00000304494.5 (p16).  ENST00000579755 is MANE plus clinical p14, ENST00000304494 is (p16 MANE. Germline transcript is MANE plus clinical. This transcript matches in a lot of ways, however the germline transcript is shorter.
 CDKN2A	NM_000077.4	ENST00000304494.5	1787	ENST00000579755.1 (p14) + ENST00000304494.5 (p16).  ENST00000579755 is MANE plus clinical p14, ENST00000304494 is (p16 MANE. Germline transcript is MANE plus clinical. This transcript matches in a lot of ways, however the germline transcript is shorter.
 BCL2L11	NM_138621.4	ENST00000393256.3	994	Targetted for structural variants only
 NUTM1	NM_175741.1	ENST00000333756.4	29919	should call NUT or NUTM1? Targetted for structural variants only
