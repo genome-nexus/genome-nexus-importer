@@ -23,6 +23,15 @@ MYSQL_HOST = "ensembldb.ensembl.org"
 MYSQL_PORT = "3306"
 MYSQL_USER = "anonymous"
 
+# "--no-defaults" must be the FIRST argument, or the client rejects it. It stops the client
+# reading ~/.my.cnf, whose [client] section is applied before the flags below and cannot be
+# overridden by them: an ssl-mode there makes the client demand TLS this anonymous server
+# does not offer, and a password there is sent to Ensembl as the "anonymous" user. Both
+# fail the connection. "--skip-password" also covers MYSQL_PWD, which "--no-defaults" does not.
+MYSQL_BASE_ARGS = ["mysql", "--no-defaults", "-h", MYSQL_HOST, "-P", MYSQL_PORT,
+                   "-u", MYSQL_USER, "--skip-password", "-N", "-B"]
+
+
 ASSEMBLY_SUFFIX = {"grch37": "37", "grch38": "38"}
 
 QUERIES = {
@@ -97,7 +106,7 @@ QUERIES = {
 
 def run_query(database, sql):
     result = subprocess.run(
-        ["mysql", "-h", MYSQL_HOST, "-P", MYSQL_PORT, "-u", MYSQL_USER, "-N", "-B", database, "-e", sql],
+        MYSQL_BASE_ARGS + [database, "-e", sql],
         capture_output=True, text=True, check=True,
     )
     return result.stdout
@@ -105,8 +114,7 @@ def run_query(database, sql):
 
 def database_exists(database):
     result = subprocess.run(
-        ["mysql", "-h", MYSQL_HOST, "-P", MYSQL_PORT, "-u", MYSQL_USER, "-N", "-B",
-         "-e", f"SHOW DATABASES LIKE '{database}';"],
+        MYSQL_BASE_ARGS + ["-e", f"SHOW DATABASES LIKE '{database}';"],
         capture_output=True, text=True, check=True,
     )
     return result.stdout.strip() == database
